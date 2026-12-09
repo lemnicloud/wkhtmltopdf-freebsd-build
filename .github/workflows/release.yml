@@ -1,0 +1,144 @@
+name: Release
+
+# Builds wkhtmltopdf 0.12.6 for FreeBSD amd64 in a FreeBSD 15.1 VM with podman.
+# On `release: published` the tag (v<VERSION>) names the artifact and it is
+# attached to the release; `workflow_dispatch` builds a version and keeps the
+# artifact on the run.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "wkhtmltopdf version, without the v (e.g. 0.12.6)"
+        required: true
+        default: "0.12.6"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  freebsd-amd64:
+    runs-on: ubuntu-latest
+    # GitHub-hosted maximum. The Qt WebKit build is the long part.
+    timeout-minutes: 360
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          arch: x86_64
+          mem: 12288
+          cache-after-prepare: true
+          envs: VERSION
+          prepare: |
+            set -eu
+            export ASSUME_ALWAYS_YES=yes
+            pkg install -y podman-suite \
+              fontconfig freetype2 png jpeg-turbo \
+              libX11 libXext libXrender webfonts
+
+            mount -t fdescfs | grep -q 'on /dev/fd' || mount -t fdescfs fdesc /dev/fd
+
+            if [ -f /usr/local/etc/containers/storage.conf.sample ] && [ ! -f /usr/local/etc/containers/storage.conf ]; then
+              cp /usr/local/etc/containers/storage.conf.sample /usr/local/etc/containers/storage.conf
+            fi
+
+            if zfs list zroot >/dev/null 2>&1; then
+              if ! zfs list zroot/containers >/dev/null 2>&1; then
+                zfs create -o mountpoint=/var/db/containers zroot/containers
+                zfs snapshot zroot/containers@empty
+              fi
+            else
+              sed -I .bak -e 's/driver = "zfs"/driver = "vfs"/' /usr/local/etc/containers/storage.conf
+            fi
+
+            iface=$(route -n get default | awk '/interface:/ { print $2; exit }')
+            test -n "${iface}"
+            {
+              echo "v4egress_if = \"${iface}\""
+              echo "v6egress_if = \"${iface}\""
+              echo "table <cni-nat>"
+              echo "nat on \$v4egress_if inet from <cni-nat> to any -> (\$v4egress_if)"
+              echo "nat on \$v6egress_if inet6 from <cni-nat> to !ff00::/8 -> (\$v6egress_if)"
+              echo 'rdr-anchor "cni-rdr/*"'
+              echo 'nat-anchor "cni-rdr/*"'
+              echo "set skip on lo"
+              echo "pass all"
+            } > /etc/pf.conf
+            grep -q 'fdescfs.*/dev/fd' /etc/fstab || printf '%s\n' 'fdescfs /dev/fd fdescfs rw 0 0' >> /etc/fstab
+            sysrc pf_enable=YES
+            grep -q '^net.inet.ip.forwarding=' /etc/sysctl.conf || printf '%s\n' 'net.inet.ip.forwarding=1' >> /etc/sysctl.conf
+            grep -q '^net.pf.filter_local=' /etc/sysctl.conf || printf '%s\n' 'net.pf.filter_local=1' >> /etc/sysctl.conf
+
+          run: |
+            set -eu
+            if [ "$(uname -m)" != "amd64" ]; then
+              echo "this workflow builds amd64 only" >&2
+              exit 1
+            fi
+            version="${VERSION#v}"
+            if [ -z "${version}" ]; then
+              echo "release tag is empty" >&2
+              exit 1
+            fi
+
+            df -h /
+            rm -rf out dist
+            mkdir -p out dist
+            podman build \
+              --target output \
+              --build-arg "VERSION=${version}" \
+              -o "type=local,dest=${PWD}/out" \
+              -f Containerfile \
+              .
+            test -x out/bin/wkhtmltopdf
+            test -x out/bin/wkhtmltoimage
+            test -e out/lib/libwkhtmltox.so.0.12.6
+            file out/bin/wkhtmltopdf
+
+            # The artifact is what the runtime will install, so test it from out/,
+            # not from the build container's /usr/local.
+            export LD_LIBRARY_PATH="${PWD}/out/lib"
+            out/bin/wkhtmltopdf --version
+            printf '%s\n' '<html><body><h1>wkhtmltopdf</h1></body></html>' > /tmp/test.html
+            out/bin/wkhtmltopdf /tmp/test.html /tmp/test.pdf
+            head -c 5 /tmp/test.pdf | grep -q '%PDF'
+            out/bin/wkhtmltoimage /tmp/test.html /tmp/test.png
+            file /tmp/test.png | grep -q 'PNG image data'
+
+            name="wkhtmltopdf-v${version}-freebsd-amd64"
+            staging=$(mktemp -d)
+            mkdir "${staging}/${name}"
+            cp -R out/bin out/lib out/share "${staging}/${name}/"
+            tar -cf "${staging}/archive.tar" -C "${staging}" "${name}"
+            zstd -T0 -q -o "dist/${name}.tar.zst" "${staging}/archive.tar"
+            rm -rf "${staging}" out
+
+            hash=$(sha256 -q "dist/${name}.tar.zst")
+            printf '%s  %s\n' "${hash}" "${name}.tar.zst" > "dist/${name}.tar.zst.sha256"
+            echo "${hash}  ${name}.tar.zst"
+
+      - name: Upload to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release upload "${GITHUB_REF_NAME}" dist/*.tar.zst dist/*.sha256 --clobber
+
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wkhtmltopdf-v${{ env.VERSION }}-freebsd-amd64
+          path: dist/*
