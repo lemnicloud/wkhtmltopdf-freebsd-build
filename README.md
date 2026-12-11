@@ -1,12 +1,17 @@
 # wkhtmltopdf-freebsd-build
 
-A FreeBSD **amd64** build of [wkhtmltopdf](https://github.com/wkhtmltopdf/wkhtmltopdf) 0.12.6 for **angelcloud** runtimes that need HTML-to-PDF rendering (for example the Odoo runtime).
+[![Release workflow](https://github.com/lemnicloud/wkhtmltopdf-freebsd-build/actions/workflows/release.yml/badge.svg)](https://github.com/lemnicloud/wkhtmltopdf-freebsd-build/actions/workflows/release.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+
+A FreeBSD **amd64** build of [wkhtmltopdf](https://github.com/wkhtmltopdf/wkhtmltopdf) 0.12.6, published as release archives.
+
+It is used by [angelbase](https://angelbase.ai.id), a Heroku/fly.io-style platform that runs services in FreeBSD jails, for runtimes that need HTML-to-PDF rendering, such as its Odoo runtime. See the [user documentation](https://angelbase.ai.id/docs/) for the platform. Anyone who needs wkhtmltopdf on FreeBSD can use the releases directly.
 
 ## Why this exists
 
 Upstream abandoned wkhtmltopdf, and FreeBSD removed `converters/wkhtmltopdf` from the ports tree on 2025-06-02 because the port expired ("Upstream abandoned the project"). The port did not fail to build: revision `0.12.6_4` is the last one, and it compiles wkhtmltopdf's patched Qt 4.8.7 and its bundled WebKit statically. The result has no Qt dependency and needs no X server at runtime, only the X11 client libraries it links against.
 
-This repository restores that port at build time and publishes the binaries as a tarball. It is part of the [angelcloud](../docs/architecture.md) build family.
+This repository restores that port at build time and publishes the binaries as a tarball. It is one of angelbase's FreeBSD binary builds, alongside [`pocketbase-freebsd-build`](https://github.com/lemnicloud/pocketbase-freebsd-build), [`vaultwarden-freebsd-build`](https://github.com/lemnicloud/vaultwarden-freebsd-build) and [`workerd-freebsd-build`](https://github.com/lemnicloud/workerd-freebsd-build); the [`runtimes`](https://github.com/lemnicloud/runtimes) catalog consumes it.
 
 ## Artifact
 
@@ -23,7 +28,8 @@ The tarball's top-level directory contains:
 bin/wkhtmltopdf
 bin/wkhtmltoimage
 lib/libwkhtmltox.so.0.12.6       (plus .so, .so.0, .so.0.12 links)
-share/licenses/wkhtmltopdf.LICENSE
+share/licenses/wkhtmltopdf.LICENSE   (license summary from the port)
+share/licenses/wkhtmltopdf.LGPL3     (full LGPL-3.0 text)
 share/licenses/qt4/              (Qt and bundled WebKit license texts)
 ```
 
@@ -47,9 +53,9 @@ Two things in the restored tree need adjusting for the current package set:
 
 The Containerfile runs `wkhtmltopdf` and `wkhtmltoimage` against a small HTML file before packaging, so a broken binary fails the build instead of the release.
 
-## Release workflow
+## Release
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds in a FreeBSD 15.1 VM on GitHub Actions:
+Create a GitHub release whose tag is `v0.12.6` and publish it. [`.github/workflows/release.yml`](.github/workflows/release.yml) builds in a FreeBSD 15.1 VM on GitHub Actions:
 
 - `release: published` with tag `v0.12.6` builds the amd64 tarball and attaches it to the release.
 - `workflow_dispatch` with a version builds the same artifact and keeps it on the run:
@@ -60,7 +66,7 @@ gh workflow run release.yml -f version=0.12.6
 
 ## Runtime requirements
 
-FreeBSD 15.1 is required: the binary links the 15.1 base `libssl.so.35` / `libcrypto.so.35` and will not load on 14.x. The tarball bundles no dependencies, but the packages below are required at runtime. Install them in the template before running a setup script or entrypoint — in angelcloud they belong in `runtime.packages`:
+FreeBSD 15.1 is required: the binary links the 15.1 base `libssl.so.35` / `libcrypto.so.35` and will not load on 14.x. The tarball bundles no dependencies, but the packages below are required at runtime. Install them in the template before running a setup script or entrypoint — in angelbase they belong in `runtime.packages`:
 
 | Package | Why |
 |---|---|
@@ -99,17 +105,25 @@ Then:
 2. Run `fc-cache -f` once if the `fontconfig` package trigger did not run in the template.
 3. Verify with `/usr/local/bin/wkhtmltopdf --version` and a small HTML-to-PDF render.
 
-The catalog's Odoo runtime does exactly this and pins the tarball's SHA-256. See [`../runtimes/catalog/odoo-20`](../runtimes/catalog/odoo-20).
+The catalog's Odoo runtime does exactly this and pins the tarball's SHA-256. See [`catalog/odoo-20`](https://github.com/lemnicloud/runtimes/tree/master/catalog/odoo-20) in the runtimes repository.
 
 ## Versions
 
 The port version and revision are fixed in the restored port skeleton: `0.12.6_4` (upstream `0.12.6`). The Containerfile fails if the release tag names a different upstream version. A different wkhtmltopdf source would need the port's patch series (`files/`) rebased; there is no newer upstream release.
 
+## Contributing
+
+Issues and pull requests are welcome. Keep changes to the Containerfile and workflow small and say how you tested them. A change to what the build produces should be explained in the pull request. There is no newer upstream wkhtmltopdf release, so changes are mostly about keeping the build working on current FreeBSD.
+
+## Security
+
+Report vulnerabilities in this repository's build files privately as described in [SECURITY.md](SECURITY.md). wkhtmltopdf is abandoned upstream, so vulnerabilities in wkhtmltopdf, Qt or the bundled WebKit are unlikely to be fixed there. Weigh that before rendering untrusted content.
+
 ## License
 
 The build scripts and documentation in this repository are BSD-3-Clause; see [LICENSE](LICENSE).
 
-The binaries are LGPL3; the tarball carries the wkhtmltopdf, Qt and bundled WebKit license texts. Keep them with any redistribution.
+The binaries are LGPL-3.0 (wkhtmltopdf with patched Qt 4.8.7 and its bundled WebKit). The release archive carries the wkhtmltopdf license summary and the LGPL-3.0 text under `share/licenses/`, and the Qt and WebKit license texts under `share/licenses/qt4/`. Keep them with any redistribution.
 
 ## Verified
 
