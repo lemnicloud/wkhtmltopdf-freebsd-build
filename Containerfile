@@ -101,13 +101,17 @@ RUN set -ex; \
       wkhtmltoimage /tmp/test.html /tmp/test.png; \
       file /tmp/test.png | grep -q 'PNG image data'
 
+# The ports framework installs a license summary (LICENSE) and, as LGPL3, the
+# full license text from the upstream source tree (the port's LICENSE_FILE).
 RUN set -ex; \
       mkdir -p /app/bin /app/lib /app/share/licenses; \
       cp -a /usr/local/bin/wkhtmltopdf /usr/local/bin/wkhtmltoimage /app/bin/; \
       cp -a /usr/local/lib/libwkhtmltox.so* /app/lib/; \
-      license=$(echo /usr/local/share/licenses/wkhtmltopdf-*/LICENSE); \
-      test -f "${license}"; \
-      cp -a "${license}" /app/share/licenses/wkhtmltopdf.LICENSE
+      license_dir=$(echo /usr/local/share/licenses/wkhtmltopdf-*); \
+      test -f "${license_dir}/LICENSE"; \
+      test -f "${license_dir}/LGPL3"; \
+      cp -a "${license_dir}/LICENSE" /app/share/licenses/wkhtmltopdf.LICENSE; \
+      cp -a "${license_dir}/LGPL3" /app/share/licenses/wkhtmltopdf.LGPL3
 
 # podman build --target output -o type=local,dest=./out
 FROM scratch AS output
