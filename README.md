@@ -11,7 +11,7 @@ It is used by [angelbase](https://angelbase.ai.id), a Heroku/fly.io-style platfo
 
 Upstream abandoned wkhtmltopdf, and FreeBSD removed `converters/wkhtmltopdf` from the ports tree on 2025-06-02 because the port expired ("Upstream abandoned the project"). The port did not fail to build: revision `0.12.6_4` is the last one, and it compiles wkhtmltopdf's patched Qt 4.8.7 and its bundled WebKit statically. The result has no Qt dependency and needs no X server at runtime, only the X11 client libraries it links against.
 
-This repository restores that port at build time and publishes the binaries as a tarball. It is one of angelbase's FreeBSD binary builds, alongside [`pocketbase-freebsd-build`](https://github.com/lemnicloud/pocketbase-freebsd-build), [`vaultwarden-freebsd-build`](https://github.com/lemnicloud/vaultwarden-freebsd-build) and [`workerd-freebsd-build`](https://github.com/lemnicloud/workerd-freebsd-build); the [`runtimes`](https://github.com/lemnicloud/runtimes) catalog consumes it.
+This repository restores that port at build time and publishes the binaries as a tarball. It is one of angelbase's FreeBSD binary builds, alongside [`pocketbase-freebsd-build`](https://github.com/lemnicloud/pocketbase-freebsd-build), [`vaultwarden-freebsd-build`](https://github.com/lemnicloud/vaultwarden-freebsd-build) and [`workerd-freebsd-build`](https://github.com/lemnicloud/workerd-freebsd-build).
 
 ## Artifact
 
@@ -105,7 +105,7 @@ Then:
 2. Run `fc-cache -f` once if the `fontconfig` package trigger did not run in the template.
 3. Verify with `/usr/local/bin/wkhtmltopdf --version` and a small HTML-to-PDF render.
 
-The catalog's Odoo runtime does exactly this and pins the tarball's SHA-256. See [`catalog/odoo-20`](https://github.com/lemnicloud/runtimes/tree/master/catalog/odoo-20) in the runtimes repository.
+angelbase's [Odoo runtime](https://angelbase.ai.id/docs/runtimes/odoo-20/) does exactly this and pins the tarball's SHA-256.
 
 ## Versions
 
