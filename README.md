@@ -113,7 +113,9 @@ The port version and revision are fixed in the restored port skeleton: `0.12.6_4
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes to the Containerfile and workflow small and say how you tested them. A change to what the build produces should be explained in the pull request. There is no newer upstream wkhtmltopdf release, so changes are mostly about keeping the build working on current FreeBSD.
+This project does not accept external contributions at this time. Bug reports
+with a clear reproduction are welcome as issues; security reports should go
+through [SECURITY.md](SECURITY.md). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 
